@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AI Photo Optimizer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --bg: #0f1220;
+      --panel: #14182a;
+      --panel-2: #1b2140;
+      --text: #f2f4f8;
+      --muted: #a8b0c3;
+      --accent: #7aa2ff;
+      --accent-2: #56e0c2;
+      --danger: #ff6b7a;
+      --border: #2a2f4a;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, Apple Color Emoji, Segoe UI Emoji;
+      color: var(--text);
+      background: radial-gradient(1200px 800px at 80% -20%, #20306a22, transparent 60%), var(--bg);
+    }
+    header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px;
+      background: linear-gradient(180deg, #12162a 0%, #0f1220 100%);
+      position: sticky; top: 0; z-index: 5;
+    }
+    header h1 {
+      margin: 0; font-size: 18px; letter-spacing: .3px; font-weight: 600;
+      display: flex; align-items: center; gap: 10px;
+    }
+    header h1 .dot {
+      width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(45deg, var(--accent), var(--accent-2));
+      box-shadow: 0 0 12px #56e0c277;
+    }
+    .container {
+      max-width: 1200px; margin: 18px auto; padding: 0 16px 24px;
+      display: grid; grid-template-columns: 360px 1fr; gap: 18px;
+    }
+    .panel {
+      background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .controls { padding: 14px; display: grid; gap: 14px; }
+    .group { background: #0f1428; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .group h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .3px; }
+    .row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; margin: 8px 0; }
+    .row label { font-size: 13px; color: var(--text); }
+    .row .value { width: 64px; text-align: right; color: var(--muted); font-size: 12px; }
+    input[type="range"] { width: 100%; }
+    input[type="number"], select, input[type="text"] {
+      width: 100%;
+      background: #0d1130; color: var(--text); border: 1px solid var(--border);
+      padding: 8px 10px; border-radius: 8px; font-size: 13px;
+    }
+    button {
+      background: linear-gradient(180deg, #1f3c8d, #1b2c64);
+      border: 1px solid #2a48a1; color: white; padding: 10px 12px;
+      border-radius: 10px; font-weight: 600; cursor: pointer;
+    }
+    button.secondary {
+      background: #0d1130; border: 1px solid var(--border); color: var(--text);
+    }
+    button.danger {
+      background: linear-gradient(180deg, #a93a45, #7a2a30); border: 1px solid #b74a55;
+    }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .canvas-wrap {
+      display: grid; grid-template-rows: auto 1fr auto; height: 78vh; min-height: 520px;
+    }
+    .toolbar { padding: 10px; border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: center; }
+    .viewer { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+    .viewer canvas { width: 100%; height: 100%; display: block; background: #0a0d1e; }
+    .viewer .label {
+      position: absolute; top: 10px; left: 12px; padding: 4px 8px; background: #0008; border: 1px solid #ffffff22; border-radius: 8px; font-size: 12px;
+    }
+    .viewer .right .label { left: auto; right: 12px; }
+    .status { padding: 10px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; display: flex; gap: 12px; justify-content: space-between;}
+    .drop {
+      border: 2px dashed #3a4373; border-radius: 12px; padding: 16px; text-align: center; color: var(--muted);
+    }
+    .pill {
+      padding: 4px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; color: var(--muted);
+    }
+    @media (max-width: 960px) {
+      .container { grid-template-columns: 1fr; }
+      .canvas-wrap { height: 64vh; }
+      .viewer { grid-template-columns: 1fr; }
+      .viewer canvas#original { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><span class="dot"></span> AI Photo Optimizer</h1>
+    <div class="actions">
+      <label class="pill">Canvas-based • Client-side</label>
+      <label class="pill" id="formatSupport">AVIF: —</label>
+    </div>
+  </header>
+
+  <div class="container">
+    <aside class="panel">
+      <div class="controls">
+        <div class="group">
+          <h3>Load image</h3>
+          <div class="drop" id="dropzone">
+            <div>Drop an image here or</div>
+            <div style="margin-top:8px">
+              <input type="file" id="fileInput" accept="image/*" />
+            </div>
+          </div>
+        </div>
+
+        <div class="group">
+          <h3>AI style prompt</h3>
+          <input type="text" id="prompt" placeholder="e.g., warm, cinematic, high contrast, vibrant skin" />
+          <div class="actions" style="margin-top:8px">
+            <button id="aiSuggest">Suggest settings</button>
+            <button class="secondary" id="reset">Reset</button>
+          </div>
+          <div style="font-size:12px; color:var(--muted); margin-top:6px">
+            Tip: Try “moody teal & orange”, “cool documentary”, “soft pastel”, “vintage warm”.
+          </div>
+        </div>
+
+        <div class="group">
+          <h3>Adjustments</h3>
+          <div class="row">
+            <label for="exposure">Exposure</label>
+            <div class="value"><span id="exposureVal">0</span> EV</div>
+          </div>
+          <input type="range" id="exposure" min="-2" max="2" step="0.01" value="0" />
+
+          <div class="row">
+            <label for="contrast">Contrast</label>
+            <div class="value"><span id="contrastVal">100</span>%</div>
+          </div>
+          <input type="range" id="contrast" min="50" max="200" step="1" value="100" />
+
+          <div class="row">
+            <label for="saturation">Saturation</label>
+            <div class="value"><span id="saturationVal">100</span>%</div>
+          </div>
+          <input type="range" id="saturation" min="0" max="200" step="1" value="100" />
+
+          <div class="row">
+            <label for="temperature">Temperature</label>
+            <div class="value"><span id="temperatureVal">0</span></div>
+          </div>
+          <input type="range" id="temperature" min="-50" max="50" step="1" value="0" />
+
+          <div class="row">
+            <label for="tint">Tint</label>
+            <div class="value"><span id="tintVal">0</span></div>
+          </div>
+          <input type="range" id="tint" min="-50" max="50" step="1" value="0" />
+
+          <div class="row">
+            <label for="blur">Blur</label>
+            <div class="value"><span id="blurVal">0</span> px</div>
+          </div>
+          <input type="range" id="blur" min="0" max="6" step="0.1" value="0" />
+
+          <div class="actions" style="margin-top:8px">
+            <button id="auto">Auto optimize</button>
+            <button class="secondary" id="revert">Revert</button>
+          </div>
+        </div>
+
+        <div class="group">
+          <h3>Resize & export</h3>
+          <div class="row">
+            <label for="width">Output width</label>
+            <div class="value"><span id="heightPreview">—</span> px</div>
+          </div>
+          <input type="number" id="width" min="64" step="1" placeholder="Auto" />
+
+          <div class="row">
+            <label for="format">Format</label>
+            <select id="format">
+              <option value="image/jpeg">JPEG</option>
+              <option value="image/webp">WebP</option>
+              <option value="image/png">PNG</option>
+              <option value="image/avif">AVIF</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <label for="quality">Quality</label>
+            <div class="value"><span id="qualityVal">0.9</span></div>
+          </div>
+          <input type="range" id="quality" min="0.5" max="1" step="0.01" value="0.9" />
+
+          <div class="actions" style="margin-top:8px">
+            <button id="download">Download</button>
+            <button class="secondary" id="copy">Copy to clipboard</button>
+            <button class="danger" id="clear">Clear</button>
+          </div>
+          <div style="font-size:12px; color:var(--muted); margin-top:6px">
+            Note: Exporting via canvas strips metadata by default.
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <section class="panel canvas-wrap">
+      <div class="toolbar">
+        <button class="secondary" id="toggleView">Toggle before/after</button>
+        <div class="pill" id="dimensions">—</div>
+        <div class="pill" id="histogramInfo">—</div>
+      </div>
+      <div class="viewer">
+        <div class="left">
+          <div class="label">Original</div>
+          <canvas id="original"></canvas>
+        </div>
+        <div class="right">
+          <div class="label">Optimized</div>
+          <canvas id="output"></canvas>
+        </div>
+      </div>
+      <div class="status">
+        <div id="statusText">Load an image to begin.</div>
+        <div>Tips: Space = toggle view, A = auto, R = reset</div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const els = {
+      file: document.getElementById('fileInput'),
+      drop: document.getElementById('dropzone'),
+      original: document.getElementById('original'),
+      output: document.getElementById('output'),
+      exposure: document.getElementById('exposure'),
+      exposureVal: document.getElementById('exposureVal'),
+      contrast: document.getElementById('contrast'),
+      contrastVal: document.getElementById('contrastVal'),
+      saturation: document.getElementById('saturation'),
+      saturationVal: document.getElementById('saturationVal'),
+      temperature: document.getElementById('temperature'),
+      temperatureVal: document.getElementById('temperatureVal'),
+      tint: document.getElementById('tint'),
+      tintVal: document.getElementById('tintVal'),
+      blur: document.getElementById('blur'),
+      blurVal: document.getElementById('blurVal'),
+      autoBtn: document.getElementById('auto'),
+      revertBtn: document.getElementById('revert'),
+      resetBtn: document.getElementById('reset'),
+      clearBtn: document.getElementById('clear'),
+      width: document.getElementById('width'),
+      heightPreview: document.getElementById('heightPreview'),
+      format: document.getElementById('format'),
+      quality: document.getElementById('quality'),
+      qualityVal: document.getElementById('qualityVal'),
+      download: document.getElementById('download'),
+      copy: document.getElementById('copy'),
+      toggleView: document.getElementById('toggleView'),
+      status: document.getElementById('statusText'),
+      dims: document.getElementById('dimensions'),
+      histo: document.getElementById('histogramInfo'),
+      prompt: document.getElementById('prompt'),
+      aiSuggest: document.getElementById('aiSuggest'),
+      fmtSupport: document.getElementById('formatSupport'),
+    };
+
+    let img = new Image();
+    let sourceBitmap = null;
+    let naturalW = 0, naturalH = 0;
+    let settings = defaultSettings();
+    let lastSettings = null;
+    let showBeforeAfter = true;
+
+    function defaultSettings() {
+      return {
+        exposure: 0,
+        contrast: 100,
+        saturation: 100,
+        temperature: 0, // -50 cool to +50 warm
+        tint: 0,        // -50 magenta to +50 green (approx)
+        blur: 0,
+        width: null,
+        format: 'image/jpeg',
+        quality: 0.9
+      };
+    }
+
+    function setUIFromSettings(s) {
+      els.exposure.value = s.exposure;
+      els.contrast.value = s.contrast;
+      els.saturation.value = s.saturation;
+      els.temperature.value = s.temperature;
+      els.tint.value = s.tint;
+      els.blur.value = s.blur;
+      els.width.value = s.width || '';
+      els.format.value = s.format;
+      els.quality.value = s.quality;
+      updateUIValues();
+    }
+
+    function updateUIValues() {
+      els.exposureVal.textContent = Number(els.exposure.value).toFixed(2);
+      els.contrastVal.textContent = els.contrast.value;
+      els.saturationVal.textContent = els.saturation.value;
+      els.temperatureVal.textContent = els.temperature.value;
+      els.tintVal.textContent = els.tint.value;
+      els.blurVal.textContent = Number(els.blur.value).toFixed(1);
+      els.qualityVal.textContent = Number(els.quality.value).toFixed(2);
+      const w = targetWidth(), [tw, th] = targetSize();
+      els.heightPreview.textContent = th ? th : '—';
+      if (naturalW) {
+        els.dims.textContent = `${naturalW}×${naturalH} → ${tw}×${th}`;
+      }
+    }
+
+    function targetWidth() {
+      const v = parseInt(els.width.value, 10);
+      if (!naturalW) return null;
+      if (!v || isNaN(v) || v <= 0 || v > naturalW) return naturalW;
+      return v;
+    }
+
+    function targetSize() {
+      if (!naturalW || !naturalH) return [null, null];
+      const w = targetWidth();
+      const h = Math.round(naturalH * (w / naturalW));
+      return [w, h];
+    }
+
+    function cssFilterFromSettings(s) {
+      // Exposure (EV) mapped to brightness %. 1 EV ≈ 2× light; we approximate linearly for simplicity.
+      const brightnessPct = Math.max(0, (1 + s.exposure) * 100);
+
+      // Contrast, Saturation are already percentages.
+      const contrastPct = s.contrast;
+      const saturatePct = s.saturation;
+
+      // Temperature & Tint approximations:
+      // - Temperature: warm shifts toward red/yellow; cool shifts toward blue. Approx via hue-rotate + small sepia/saturate.
+      // - Tint: balances green/magenta. Approx via hue-rotate in opposite quadrant.
+      const temp = s.temperature; // -50..50
+      const tint = s.tint;        // -50..50
+
+      // Map temperature to sepia and hue-rotate
+      const sepiaPct = Math.max(0, temp) * 0.6; // warm adds sepia
+      const coolBoost = Math.max(0, -temp) * 0.5; // cool adds extra saturation (blue-ish feel)
+      const hueFromTemp = temp * 0.6; // deg
+      const hueFromTint = tint * -0.8; // deg (magenta vs green)
+      const hueRotate = hueFromTemp + hueFromTint;
+
+      // Blur in px
+      const blurPx = s.blur;
+
+      const parts = [
+        `brightness(${brightnessPct}%)`,
+        `contrast(${contrastPct}%)`,
+        `saturate(${saturatePct + coolBoost}%)`,
+        `hue-rotate(${hueRotate}deg)`,
+        `sepia(${sepiaPct}%)`,
+        `blur(${blurPx}px)`
+      ];
+      return parts.join(' ');
+    }
+
+    async function drawAll() {
+      if (!sourceBitmap) return;
+      const [tw, th] = targetSize();
+      // Resize canvases
+      const oc = els.original, xc = els.output;
+      oc.width = tw; oc.height = th;
+      xc.width = tw; xc.height = th;
+
+      const octx = oc.getContext('2d');
+      const xctx = xc.getContext('2d');
+
+      // Draw original (no filter)
+      octx.filter = 'none';
+      octx.imageSmoothingQuality = 'high';
+      octx.drawImage(sourceBitmap, 0, 0, tw, th);
+
+      // Draw output with filters
+      const s = currentSettings();
+      xctx.filter = cssFilterFromSettings(s);
+      xctx.imageSmoothingQuality = 'high';
+      xctx.drawImage(sourceBitmap, 0, 0, tw, th);
+
+      // Update histogram stats
+      updateHistogramInfo(oc);
+    }
+
+    function currentSettings() {
+      return {
+        exposure: parseFloat(els.exposure.value),
+        contrast: parseInt(els.contrast.value, 10),
+        saturation: parseInt(els.saturation.value, 10),
+        temperature: parseInt(els.temperature.value, 10),
+        tint: parseInt(els.tint.value, 10),
+        blur: parseFloat(els.blur.value),
+        width: targetWidth(),
+        format: els.format.value,
+        quality: parseFloat(els.quality.value)
+      };
+    }
+
+    function rememberSettings() {
+      lastSettings = JSON.parse(JSON.stringify(currentSettings()));
+    }
+
+    function revertSettings() {
+      if (!lastSettings) return;
+      setUIFromSettings(lastSettings);
+      drawAll();
+    }
+
+    function resetAll() {
+      settings = defaultSettings();
+      setUIFromSettings(settings);
+      drawAll();
+    }
+
+    // Basic luminance histogram and auto exposure/contrast
+    function getHistogram(canvas) {
+      const ctx = canvas.getContext('2d');
+      const { width, height } = canvas;
+      const { data } = ctx.getImageData(0, 0, width, height);
+      const hist = new Array(256).fill(0);
+      let sum = 0, sumSq = 0, count = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        // Rec. 601 luma approximation
+        const y = Math.max(0, Math.min(255, Math.round(0.299*data[i] + 0.587*data[i+1] + 0.114*data[i+2])));
+        hist[y]++; sum += y; sumSq += y * y; count++;
+      }
+      const mean = sum / count;
+      const variance = sumSq / count - mean * mean;
+      const std = Math.sqrt(Math.max(0, variance));
+      return { hist, mean, std };
+    }
+
+    function updateHistogramInfo(canvas) {
+      const { mean, std } = getHistogram(canvas);
+      els.histo.textContent = `Mean: ${mean.toFixed(1)} • Contrast: ${std.toFixed(1)}`;
+    }
+
+    function autoOptimize() {
+      if (!sourceBitmap) return;
+      // Target neutral mean and a healthy std dev
+      const oc = els.original;
+      const { mean, std } = getHistogram(oc);
+
+      const targetMean = 128;
+      const targetStd = 60;
+
+      // Map mean difference to EV change roughly
+      const evAdjust = (targetMean - mean) / 128; // crude mapping
+      const contrastAdjust = targetStd / Math.max(10, std);
+      const newExposure = clamp(parseFloat(els.exposure.value) + evAdjust * 0.8, -2, 2);
+      const newContrast = clamp(parseInt(els.contrast.value, 10) * contrastAdjust, 70, 160);
+
+      els.exposure.value = newExposure.toFixed(2);
+      els.contrast.value = Math.round(newContrast);
+      // Gentle saturation bump for pop
+      els.saturation.value = Math.round(clamp(parseInt(els.saturation.value, 10) * 1.08, 90, 150));
+
+      updateUIValues();
+      drawAll();
+    }
+
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+    // Loaders
+    function handleFiles(files) {
+      if (!files || !files[0]) return;
+      const file = files[0];
+      const url = URL.createObjectURL(file);
+      img = new Image();
+      img.onload = async () => {
+        [naturalW, naturalH] = [img.naturalWidth, img.naturalHeight];
+        sourceBitmap = await createImageBitmap(img);
+        updateUIValues();
+        rememberSettings();
+        drawAll();
+        els.status.textContent = `Loaded: ${file.name} (${naturalW}×${naturalH})`;
+        URL.revokeObjectURL(url);
+      };
+      img.onerror = () => {
+        els.status.textContent = 'Failed to load image.';
+      }
+      img.src = url;
+    }
+
+    // Download and copy
+    function mimeSupported(mime) {
+      const c = document.createElement('canvas');
+      const ok = c.toDataURL(mime).startsWith(`data:${mime}`);
+      return ok;
+    }
+
+    async function exportBlob() {
+      if (!sourceBitmap) return null;
+      const s = currentSettings();
+      const [tw, th] = targetSize();
+      const off = document.createElement('canvas');
+      off.width = tw; off.height = th;
+      const ctx = off.getContext('2d');
+      ctx.filter = cssFilterFromSettings(s);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(sourceBitmap, 0, 0, tw, th);
+
+      const prefer = s.format;
+      let format = prefer;
+      if (!mimeSupported(prefer)) {
+        // Fallback chain
+        if (mimeSupported('image/webp')) format = 'image/webp';
+        else if (mimeSupported('image/jpeg')) format = 'image/jpeg';
+        else format = 'image/png';
+      }
+      return await new Promise(resolve => off.toBlob(resolve, format, s.quality));
+    }
+
+    function downloadFile() {
+      exportBlob().then(blob => {
+        if (!blob) return;
+        const ext = {
+          'image/jpeg': 'jpg',
+          'image/webp': 'webp',
+          'image/png': 'png',
+          'image/avif': 'avif'
+        }[blob.type] || 'png';
+        const a = document.createElement('a');
+        const name = `photo-optimized.${ext}`;
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      });
+    }
+
+    async function copyToClipboard() {
+      const blob = await exportBlob();
+      if (!blob) return;
+      try {
+        await navigator.clipboard.write([
+          new ClipboardItem({ [blob.type]: blob })
+        ]);
+        els.status.textContent = 'Copied image to clipboard.';
+      } catch {
+        els.status.textContent = 'Clipboard copy not supported.';
+      }
+    }
+
+    // AI style prompt mapping (rules-based; replace with your LLM endpoint for smarter mapping)
+    function applyPromptRules(text) {
+      const t = text.toLowerCase();
+      const s = currentSettings();
+
+      // Baseline
+      let exposure = 0, contrast = 100, saturation = 105, temperature = 0, tint = 0, blur = 0;
+
+      if (/cinematic|film|teal/.test(t)) {
+        contrast += 20; saturation += 10; temperature += 10; // warm mids
+        // teal & orange vibe via hue rotate slightly
+      }
+      if (/moody|dark|dramatic/.test(t)) {
+        exposure -= 0.2; contrast += 25; saturation -= 10;
+      }
+      if (/vibrant|punchy|pop/.test(t)) {
+        contrast += 15; saturation += 30; exposure += 0.1;
+      }
+      if (/soft|pastel|dreamy/.test(t)) {
+        contrast -= 15; saturation -= 15; blur += 0.5; exposure += 0.1;
+      }
+      if (/warm|golden|sunset|vintage/.test(t)) {
+        temperature += 20; saturation += 5;
+      }
+      if (/cool|blue|icy|documentary/.test(t)) {
+        temperature -= 15; saturation -= 5;
+      }
+      if (/natural|neutral|true to life/.test(t)) {
+        contrast = 105; saturation = 105; temperature = 0; tint = 0;
+      }
+      if (/skin|portrait|beauty/.test(t)) {
+        contrast += 8; saturation += 12; temperature += 8;
+      }
+      if (/high\s*contrast/.test(t)) contrast += 25;
+      if (/low\s*contrast|flat/.test(t)) contrast -= 20;
+      if (/desaturat|muted|matte/.test(t)) saturation -= 25;
+
+      // Clamp and apply
+      els.exposure.value = clamp(parseFloat(els.exposure.value) + exposure, -2, 2);
+      els.contrast.value = clamp(parseInt(els.contrast.value, 10) + (contrast - 100), 50, 200);
+      els.saturation.value = clamp(parseInt(els.saturation.value, 10) + (saturation - 100), 0, 200);
+      els.temperature.value = clamp(parseInt(els.temperature.value, 10) + temperature, -50, 50);
+      els.tint.value = clamp(parseInt(els.tint.value, 10) + tint, -50, 50);
+      els.blur.value = clamp(parseFloat(els.blur.value) + blur, 0, 6);
+      updateUIValues();
+      drawAll();
+      els.status.textContent = 'Applied style prompt (rules-based).';
+    }
+
+    async function tryLLMBackend(text) {
+      // Optional: Connect your backend that turns a prompt into settings:
+      // Endpoint should return JSON: { exposure, contrast, saturation, temperature, tint, blur }
+      // Example request (uncomment and customize):
+      /*
+      try {
+        const res = await fetch('/api/llm-optimize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: text })
+        });
+        if (res.ok) {
+          const s = await res.json();
+          if (typeof s.exposure === 'number') els.exposure.value = clamp(s.exposure, -2, 2);
+          if (typeof s.contrast === 'number') els.contrast.value = clamp(s.contrast, 50, 200);
+          if (typeof s.saturation === 'number') els.saturation.value = clamp(s.saturation, 0, 200);
+          if (typeof s.temperature === 'number') els.temperature.value = clamp(s.temperature, -50, 50);
+          if (typeof s.tint === 'number') els.tint.value = clamp(s.tint, -50, 50);
+          if (typeof s.blur === 'number') els.blur.value = clamp(s.blur, 0, 6);
+          updateUIValues(); drawAll();
+          els.status.textContent = 'Applied style prompt (AI).';
+          return true;
+        }
+      } catch (e) {}
+      */
+      return false;
+    }
+
+    // Events
+    els.file.addEventListener('change', e => handleFiles(e.target.files));
+    ['dragenter','dragover'].forEach(ev => els.drop.addEventListener(ev, e => { e.preventDefault(); e.dataTransfer.dropEffect='copy'; els.drop.style.borderColor = '#7aa2ff'; }));
+    ['dragleave','drop'].forEach(ev => els.drop.addEventListener(ev, e => { e.preventDefault(); els.drop.style.borderColor = '#3a4373'; if (ev==='drop') handleFiles(e.dataTransfer.files); }));
+
+    [els.exposure, els.contrast, els.saturation, els.temperature, els.tint, els.blur, els.width]
+      .forEach(el => el.addEventListener('input', () => { updateUIValues(); drawAll(); }));
+
+    els.format.addEventListener('change', () => updateUIValues());
+    els.quality.addEventListener('input', () => { els.qualityVal.textContent = Number(els.quality.value).toFixed(2); });
+
+    els.autoBtn.addEventListener('click', autoOptimize);
+    els.revertBtn.addEventListener('click', revertSettings);
+    els.resetBtn.addEventListener('click', () => { settings = defaultSettings(); setUIFromSettings(settings); });
+    els.clearBtn.addEventListener('click', () => {
+      sourceBitmap = null; naturalW = naturalH = 0;
+      els.original.width = els.original.height = 0;
+      els.output.width = els.output.height = 0;
+      els.status.textContent = 'Cleared. Load a new image.';
+      resetAll();
+    });
+
+    els.download.addEventListener('click', downloadFile);
+    els.copy.addEventListener('click', copyToClipboard);
+
+    els.toggleView.addEventListener('click', () => {
+      showBeforeAfter = !showBeforeAfter;
+      if (showBeforeAfter) {
+        // side by side (default via CSS)
+        document.querySelector('.viewer').style.gridTemplateColumns = '1fr 1fr';
+        els.original.style.display = 'block';
+      } else {
+        // show only optimized
+        document.querySelector('.viewer').style.gridTemplateColumns = '1fr';
+        els.original.style.display = 'none';
+      }
+    });
+
+    els.aiSuggest.addEventListener('click', async () => {
+      const text = els.prompt.value.trim();
+      if (!text) return;
+      const ok = await tryLLMBackend(text);
+      if (!ok) applyPromptRules(text); // fallback
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') { e.preventDefault(); els.toggleView.click(); }
+      if (e.key.toLowerCase() === 'a') { e.preventDefault(); els.autoBtn.click(); }
+      if (e.key.toLowerCase() === 'r') { e.preventDefault(); els.resetBtn.click(); }
+    });
+
+    // Feature detection
+    (function detectFormats() {
+      const avif = mimeSupported('image/avif');
+      els.fmtSupport.textContent = `AVIF: ${avif ? 'Yes' : 'No'}`;
+    })();
+
+    // Initialize UI
+    setUIFromSettings(settings);
+  </script>
+</body>
+</html>
